@@ -1,20 +1,25 @@
 name: Manual Publish
 on: [workflow_dispatch]
+
+permissions:
+  contents: read
+
 jobs:
   release:
     name: Manual Publish
     runs-on: ubuntu-latest
+    permissions:
+      contents: read # to check out the repository
+      id-token: write # for npm trusted publishing (OIDC) and provenance
     steps:
     - name: Checkout
       uses: actions/checkout@v7
       with:
         fetch-depth: 0
-    - name: Setup Nodejs Env
-      run: echo "NODE_VER=`cat .nvmrc`" >> $GITHUB_ENV
     - name: Setup Node.js
       uses: actions/setup-node@v7
       with:
-        node-version: ${{ env.NODE_VER }}
+        node-version-file: '.nvmrc'
     - name: Install dependencies
       run: npm ci
     - name: Validate package-lock.json changes
@@ -29,14 +34,13 @@ jobs:
       uses: codecov/codecov-action@v7
     - name: Build
       run: npm run build
-    # NPM expects to be authenticated for publishing. This step will fail CI if NPM is not authenticated
-    - name: Check NPM authentication
-      run: |
-        echo "//registry.npmjs.org/:_authToken=${{ secrets.SEMANTIC_RELEASE_NPM_TOKEN }}" >> .npmrc
-        npm whoami
+    # Trusted publishing needs Node 22.14+ and npm 11.5.1+. The build stays on .nvmrc;
+    # only the publish step runs on Node 24, which ships npm 11.
+    - name: Setup Node.js for release
+      uses: actions/setup-node@v7
+      with:
+        node-version: 24
     - name: Release
-      env:
-        GITHUB_TOKEN: ${{ secrets.SEMANTIC_RELEASE_GITHUB_TOKEN }}
-        NPM_TOKEN: ${{ secrets.SEMANTIC_RELEASE_NPM_TOKEN }}
+      # npm publishes through the trusted publisher for this workflow (no npm token).
       # `npm publish` relies on version specified in package.json file
       run: npm publish --tag old-version
